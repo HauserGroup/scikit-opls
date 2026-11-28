@@ -20,12 +20,15 @@ uv run pre-commit install  # enable the git hooks (run once)
 Run these before opening a pull request (CI runs the same set):
 
 ```bash
-uv run pytest --cov        # tests + coverage
-uv run ruff check          # lint
-uv run ruff format --check # format check
-uv run pyright src tests examples  # type-check
+uv run pytest --cov                    # tests + coverage
+uv run ruff check                      # lint
+uv run ruff format --check             # format check
+uv run pyright src tests examples      # type-check
+uv run zensical build --clean --strict # docs build
 uv run pre-commit run --all-files
 ```
+
+CI also executes every script under `examples/*.py` on push and pull requests.
 
 ## Standards
 

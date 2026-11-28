@@ -25,6 +25,7 @@ keywords:
   - pls
   - chemometrics
   - metabolomics
+  - multivariate-analysis
   - scikit-learn
 references:
   - type: article
@@ -57,3 +58,61 @@ references:
     start: 53
     end: 64
     doi: "10.1002/cem.775"
+  - type: article
+    title: "Orthogonal signal correction of near-infrared spectra"
+    authors:
+      - given-names: "Svante"
+        family-names: "Wold"
+      - given-names: "Henrik"
+        family-names: "Antti"
+      - given-names: "Fredrik"
+        family-names: "Lindgren"
+      - given-names: "Jerker"
+        family-names: "Öhman"
+    journal: "Chemometrics and Intelligent Laboratory Systems"
+    year: 1998
+    volume: 44
+    issue: "1-2"
+    start: 175
+    end: 185
+    doi: "10.1016/S0169-7439(98)00109-9"
+  - type: article
+    title: >-
+      OPLS discriminant analysis: combining the strengths of PLS-DA and SIMCA
+      classification
+    authors:
+      - given-names: "Max"
+        family-names: "Bylesjö"
+      - given-names: "Mattias"
+        family-names: "Rantalainen"
+      - given-names: "Olivier"
+        family-names: "Cloarec"
+      - given-names: "Jeremy K."
+        family-names: "Nicholson"
+      - given-names: "Elaine"
+        family-names: "Holmes"
+      - given-names: "Johan"
+        family-names: "Trygg"
+    journal: "Journal of Chemometrics"
+    year: 2006
+    volume: 20
+    issue: "8-10"
+    start: 341
+    end: 351
+    doi: "10.1002/cem.1006"
+  - type: article
+    title: "Variable influence on projection (VIP) for OPLS models"
+    authors:
+      - given-names: "Beatriz"
+        family-names: "Galindo-Prieto"
+      - given-names: "Lennart"
+        family-names: "Eriksson"
+      - given-names: "Johan"
+        family-names: "Trygg"
+    journal: "Journal of Chemometrics"
+    year: 2014
+    volume: 28
+    issue: 8
+    start: 623
+    end: 632
+    doi: "10.1002/cem.2627"

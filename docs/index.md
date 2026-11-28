@@ -1,6 +1,6 @@
 # scikit-opls
 
-Orthogonal Projections to Latent Structures (OPLS / OPLS-DA) with a
+Orthogonal Projections to Latent Structures (OPLS / OPLS-DA / O2PLS) with a
 scikit-learn interface.
 
 OPLS (Trygg & Wold, 2002) splits the variation in `X` into a *predictive* part
@@ -28,7 +28,6 @@ All estimators pass scikit-learn's `check_estimator` compliance suite, support
 
 See [Installation](installation.md) and [Quickstart](quickstart.md) to get going.
 
-<div class="admonition tip">
-  <p class="admonition-title">Getting Started</p>
-  <p>Check out the <a href="quickstart.md">Quickstart</a> guide to see examples of regression, cross-validation, and classification with <code>scikit-opls</code>.</p>
-</div>
+!!! tip "Getting Started"
+    Check out the [Quickstart](quickstart.md) guide to see examples of regression,
+    two-block O2PLS, cross-validation, and classification with `scikit-opls`.

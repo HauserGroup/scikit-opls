@@ -35,15 +35,16 @@ For a first release of a name that does not exist on PyPI yet, register a
 1. Move the `Unreleased` section of `CHANGES.md` under the new version with the
    release date.
 1. Update `version` and `date-released` in `CITATION.cff`, and update `version`
-   in the BibTeX snippet in `docs/citing.md`.
+   (and `year` if needed) in the BibTeX snippet in `docs/citing.md`.
 1. Review minimum dependency versions in `pyproject.toml`; bump the floor per
    the scikit-learn "bump minimum versions" discipline if appropriate.
 1. Commit, tag, and push:
    ```bash
-   git commit -am "release: vX.Y.Z" && git tag vX.Y.Z && git push && git push --tags
+   git commit -am "release: vX.Y.Z" && git tag vX.Y.Z && git push origin main vX.Y.Z
    ```
 1. Watch the Release workflow. It refuses to publish if the tag does not match
-   `__version__`, so a mismatch fails before anything reaches PyPI.
+   `__version__`, `CITATION.cff`, and `docs/citing.md`, so a mismatch fails
+   before anything reaches PyPI.
 
 ## Publishing by hand
 

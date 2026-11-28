@@ -1,6 +1,6 @@
 [project]
 site_name = "scikit-opls"
-site_description = "Orthogonal PLS (OPLS / OPLS-DA) with a scikit-learn interface"
+site_description = "Orthogonal PLS (OPLS / OPLS-DA / O2PLS) with a scikit-learn interface"
 site_url = "https://hausergroup.github.io/scikit-opls/"
 repo_url = "https://github.com/HauserGroup/scikit-opls"
 repo_name = "HauserGroup/scikit-opls"
@@ -10,7 +10,6 @@ edit_uri = "edit/main/docs/"
 # changelog snippet source.
 watch = ["src/scikit_opls", "CHANGES.md"]
 
-extra_css = ["css/custom.css"]
 extra_javascript = ["https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"]
 
 nav = [
