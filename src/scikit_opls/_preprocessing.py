@@ -46,6 +46,12 @@ def compute_scaling(
         )
 
     mean_ = X.mean(axis=0)
+    if X.shape[0] > 1:
+        # Avoid 1-ULP mean drift on genuinely constant non-dyadic columns
+        # (e.g., 1e14 + 0.1 repeated 7 times), which would leave a constant
+        # non-zero residual in X - mean_.
+        exact_const = np.all(X == X[0], axis=0)
+        mean_ = np.where(exact_const, X[0], mean_)
     if mode == "center":
         return mean_, np.ones(n_features, dtype=np.float64)
 

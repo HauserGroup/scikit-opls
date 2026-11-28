@@ -202,3 +202,21 @@ def test_tiny_scale_signal_standardizes_to_unit_variance():
     mean_, scale_ = compute_scaling(X_tiny, "standard")
     Xs = apply_scaling(X_tiny, mean_, scale_)
     assert_allclose(Xs.std(axis=0, ddof=1), 1.0, atol=1e-10)
+
+
+@pytest.mark.parametrize("mode", ["center", "pareto", "standard"])
+def test_large_offset_exact_constant_column_centers_to_exact_zero(mode):
+    """Non-dyadic constant columns at 1e14+ leave zero centering residual."""
+    rng = np.random.default_rng(0)
+    X_clean = rng.normal(size=(7, 4))
+    y = X_clean[:, 0] + 0.05 * rng.normal(size=7)
+    const_val = 1e14 + 0.1
+    X_with_const = np.column_stack([np.full(7, const_val), X_clean])
+
+    mean_, scale_ = compute_scaling(X_with_const, mode)
+    Xs = apply_scaling(X_with_const, mean_, scale_)
+    np.testing.assert_array_equal(Xs[:, 0], np.zeros(7))
+
+    m_clean = OPLS(n_components=1, n_orthogonal=1, scale=mode).fit(X_clean, y)
+    m_const = OPLS(n_components=1, n_orthogonal=1, scale=mode).fit(X_with_const, y)
+    assert_allclose(m_const.r2x_, m_clean.r2x_, rtol=1e-12, atol=1e-12)
