@@ -40,6 +40,16 @@ jobs:
             echo "Tag v$tag does not match __version__ $version in src/scikit_opls/version.py" >&2
             exit 1
           fi
+          cff_version="$(sed -n 's/^version: "\(.*\)"$/\1/p' CITATION.cff)"
+          if [ "$tag" != "$cff_version" ]; then
+            echo "Tag v$tag does not match version $cff_version in CITATION.cff" >&2
+            exit 1
+          fi
+          citing_version="$(sed -n 's/^[[:space:]]*version = {\([^}]*\)}.*$/\1/p' docs/citing.md)"
+          if [ "$tag" != "$citing_version" ]; then
+            echo "Tag v$tag does not match version $citing_version in docs/citing.md" >&2
+            exit 1
+          fi
 
       - name: Build sdist and wheel
         run: uv build
@@ -100,4 +110,4 @@ jobs:
           gh release create "$tag" dist/* \
             --title "$tag" \
             --generate-notes \
-            --notes "See [CHANGES.md](https://github.com/HauserGroup/scikit-opls/blob/main/CHANGES.md) for the curated changelog."
+            --notes "See [CHANGES.md](https://github.com/HauserGroup/scikit-opls/blob/${tag}/CHANGES.md) for the curated changelog."

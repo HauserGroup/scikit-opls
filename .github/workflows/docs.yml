@@ -13,6 +13,10 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   deploy:
     environment:
@@ -27,7 +31,7 @@ jobs:
           python-version: "3.13"
           enable-cache: true
       - run: uv sync --dev
-      - run: uv run zensical build --clean
+      - run: uv run zensical build --clean --strict
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
