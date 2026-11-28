@@ -37,11 +37,14 @@ from scikit_opls._inspection import (
 from scikit_opls._orthogonal import apply_orthogonal_filter, opls_filter
 from scikit_opls._preprocessing import VALID_SCALING, apply_scaling, compute_scaling
 from scikit_opls._utils import (
+    _EPS,
     _has_nonzero_variation,
     _reject_bool_param,
     _validate_x,
     _validate_xy,
 )
+
+_TINY = float(np.finfo(np.float64).tiny)
 
 
 @dataclass(frozen=True)
@@ -257,11 +260,12 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
     q_residuals_predictive_train_: NDArray[np.float64]
 
     n_features_in_: int
-    feature_names_in_: NDArray[np.str_]
+    feature_names_in_: NDArray[np.object_]
     n_orthogonal_: int
     x_mean_: NDArray[np.float64]
     x_std_: NDArray[np.float64]
     _filter_input_mean: NDArray[np.float64]
+    _pls_input_offset: NDArray[np.float64]
     _pls_x_mean: NDArray[np.float64]
     _raw_x_origin: NDArray[np.float64]
     _centered_intercept: NDArray[np.float64]
@@ -389,14 +393,17 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
                 "X has no remaining variation after orthogonal filtering; "
                 "reduce n_orthogonal."
             )
-        # Restore the preprocessing-space mean for ``none``. PLSRegression centers
-        # this block internally, and filter_transform() remains an identity when no
-        # orthogonal components are requested.
-        X_filtered = (
-            ofit.x_filtered + self._filter_input_mean
-            if self.scale == "none"
-            else ofit.x_filtered
-        )
+        # Keep the PLS input uncentered when no orthogonal components were
+        # removed so OPLS(n_orthogonal=0, scale="none") matches PLSRegression
+        # exactly. When orthogonal components are removed under scale="none",
+        # pass the centered filtered block directly to PLSRegression to avoid
+        # adding and immediately subtracting large training-mean offsets.
+        if self.scale == "none" and self.n_orthogonal_ > 0:
+            self._pls_input_offset = self._filter_input_mean
+            X_filtered = ofit.x_filtered
+        else:
+            self._pls_input_offset = np.zeros(Xs.shape[1], dtype=np.float64)
+            X_filtered = Xs if self.n_orthogonal_ == 0 else ofit.x_filtered
         return Xs, X_filtered
 
     def _fit_predictive_engine(
@@ -404,14 +411,10 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
         X_filtered: NDArray[np.float64],
         y: NDArray[np.float64],
     ) -> None:
-        if not _has_nonzero_variation(X_filtered, axis=0):
-            raise ValueError(
-                "X has no remaining variation after orthogonal filtering; "
-                "reduce n_orthogonal."
-            )
-        # Non-zero centered variation above already guarantees numerical rank >= 1;
-        # only incur a full matrix_rank SVD when multiple predictive components are
-        # requested. PLSRegression always centers X even when scale=False.
+        # Non-zero centered variation from _fit_orthogonal_filter guarantees
+        # numerical rank >= 1; only incur a full matrix_rank SVD when multiple
+        # predictive components are requested. PLSRegression always centers X
+        # even when scale=False.
         if self.n_components > 1:
             rank_filtered = int(
                 np.linalg.matrix_rank(
@@ -447,7 +450,8 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
         # so large feature offsets cancel before the dot product with b_filtered.
         self._centered_intercept = (
             np.asarray(self.intercept_, dtype=np.float64).ravel()
-            + (self._filter_input_mean - self._pls_x_mean) @ b_filtered
+            + ((self._filter_input_mean - self._pls_input_offset) - self._pls_x_mean)
+            @ b_filtered
         )
         self.coef_raw_, self.intercept_raw_ = _compose_raw_coefficients(
             coef_arr,
@@ -515,14 +519,14 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
     ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
         """Scale and replay the fitted orthogonal filter without PLS projection."""
         Xs = apply_scaling(X_valid, self.x_mean_, self.x_std_)
+        if self.n_orthogonal_ == 0:
+            return Xs, Xs, np.zeros((Xs.shape[0], 0), dtype=np.float64)
         X_filter_input = Xs - self._filter_input_mean if self.scale == "none" else Xs
         X_filtered, t_ortho = apply_orthogonal_filter(
             X_filter_input,
             self.x_ortho_weights_,
             self.x_ortho_loadings_,
         )
-        if self.scale == "none":
-            X_filtered = X_filtered + self._filter_input_mean
         return Xs, X_filtered, t_ortho
 
     def _project_validated(self, X_valid: NDArray[np.float64]) -> _OPLSProjection:
@@ -535,10 +539,6 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
             t_pred=t_pred,
             t_ortho=t_ortho,
         )
-
-    def _predictive_x_hat(self, t_pred: NDArray[np.float64]) -> NDArray[np.float64]:
-        """Reconstruct scaled X from predictive scores."""
-        return self._pls_x_mean + t_pred @ self.x_loadings_.T
 
     def _predict_validated(self, X_valid: NDArray[np.float64]) -> NDArray[np.float64]:
         """Evaluate linear raw-X coefficients around the fitted training origin."""
@@ -604,8 +604,9 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
         This is the matrix actually passed to the predictive PLS engine, so
         ``self.pls_.predict(self.filter_transform(X))`` matches ``self.predict(X)``
         (up to output shape). The result is in the preprocessed, orthogonal-filtered
-        space, **not** on the raw input scale. With ``n_orthogonal=0`` it is just the
-        preprocessed ``X``.
+        space, **not** on the raw input scale. With ``n_orthogonal_=0`` it is just the
+        preprocessed ``X``; with ``scale="none"`` and ``n_orthogonal_ > 0`` it is
+        centered around the fitted training mean before orthogonal deflation.
 
         Parameters
         ----------
@@ -695,9 +696,13 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
         T_ref_centered = T_ref - center
         if T_ref.shape[1] == 1:
             var = float(np.var(T_ref_centered[:, 0], ddof=1))
-            return center, max(var, float(np.finfo(np.float64).eps))
+            ref_mag = float(np.max(np.abs(T_ref[:, 0])))
+            var_floor = max((10.0 * _EPS * ref_mag) ** 2, _TINY)
+            if var <= var_floor:
+                return center, 0.0
+            return center, 1.0 / var
         cov = np.cov(T_ref_centered, rowvar=False)
-        inv_cov = np.asarray(np.linalg.pinv(cov), dtype=np.float64)
+        inv_cov = np.asarray(np.linalg.pinv(cov, hermitian=True), dtype=np.float64)
         return center, inv_cov
 
     @staticmethod
@@ -712,8 +717,8 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
             T = T.reshape(-1, 1)
         T_centered = T - center
         if isinstance(dispersion, float):
-            return (T_centered[:, 0] ** 2) / dispersion
-        return np.sum((T_centered @ dispersion) * T_centered, axis=1)
+            return (T_centered[:, 0] ** 2) * dispersion
+        return np.maximum(np.sum((T_centered @ dispersion) * T_centered, axis=1), 0.0)
 
     def score_distance(
         self,
@@ -821,18 +826,14 @@ class OPLS(RegressorMixin, TransformerMixin, BaseEstimator):
         space: str,
     ) -> NDArray[np.float64]:
         """Compute Q residuals from an existing OPLS projection."""
-        X_pred_hat = self._predictive_x_hat(proj.t_pred)
-        if space == "predictive":
-            X_hat = X_pred_hat
-        elif space == "full":
-            if self.n_orthogonal_ > 0:
-                X_ortho_hat = proj.t_ortho @ self.x_ortho_loadings_.T
-                X_hat = X_ortho_hat + X_pred_hat
-            else:
-                X_hat = X_pred_hat
-        else:
+        if space not in {"full", "predictive"}:
             raise ValueError("space must be one of {'full', 'predictive'}.")
-        resid = proj.Xs - X_hat
+        # Subtract fitted mean offsets from Xs first so large feature offsets
+        # cancel before removing O(1) latent reconstructions.
+        resid = (proj.Xs - self._pls_input_offset) - self._pls_x_mean
+        resid = resid - proj.t_pred @ self.x_loadings_.T
+        if space == "full" and self.n_orthogonal_ > 0:
+            resid = resid - proj.t_ortho @ self.x_ortho_loadings_.T
         return np.sum(resid**2, axis=1)
 
     def __sklearn_tags__(self):

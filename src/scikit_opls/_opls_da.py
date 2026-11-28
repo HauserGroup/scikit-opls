@@ -128,7 +128,7 @@ class OPLSDA(ClassifierMixin, BaseEstimator):
 
     classes_: NDArray
     n_features_in_: int
-    feature_names_in_: NDArray[np.str_]
+    feature_names_in_: NDArray[np.object_]
     opls_: OPLS
     n_orthogonal_: int
     _label_encoder: LabelEncoder
@@ -222,8 +222,6 @@ class OPLSDA(ClassifierMixin, BaseEstimator):
         self.opls_.n_features_in_ = self.n_features_in_
         if hasattr(self, "feature_names_in_"):
             self.opls_.feature_names_in_ = self.feature_names_in_.copy()
-        elif hasattr(self.opls_, "feature_names_in_"):
-            del self.opls_.feature_names_in_
 
         self.n_orthogonal_ = self.opls_.n_orthogonal_
         return self

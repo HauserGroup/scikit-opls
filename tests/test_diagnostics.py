@@ -348,3 +348,78 @@ def test_component_r2y_from_scores_1d_y_loadings_matches_2d():
     out_1d = component_r2y_from_scores(y, T, q_1d)
     out_2d = component_r2y_from_scores(y, T, q_1d.reshape(1, -1))
     assert_allclose(out_1d, out_2d)
+
+
+@pytest.mark.parametrize("kind", ["predictive", "orthogonal", "all"])
+def test_score_distance_is_scale_invariant_at_tiny_scale(kind):
+    """1D and multi-D score distances must not clamp tiny variances to eps."""
+    X, y = _regression_data(n_samples=30, n_features=6, seed=5)
+    m_unit = OPLS(n_components=1, n_orthogonal=1, scale="none").fit(X, y)
+    m_tiny = OPLS(n_components=1, n_orthogonal=1, scale="none").fit(
+        X * 1e-10, y * 1e-10
+    )
+
+    d_unit = m_unit.score_distance(X, kind=kind)
+    d_tiny = m_tiny.score_distance(X * 1e-10, kind=kind)
+    assert_allclose(d_tiny, d_unit, rtol=1e-10, atol=1e-12)
+
+
+def test_score_distance_constant_1d_reference_returns_zeros():
+    X, y = _regression_data(n_samples=20, n_features=4, seed=2)
+    model = OPLS(n_components=1, n_orthogonal=0).fit(X, y)
+    center, inv_var = model._compute_score_dist_stats(np.full((20, 1), 3.0))
+    assert inv_var == 0.0
+    assert_allclose(
+        model._apply_score_dist_stats(np.arange(5.0).reshape(-1, 1), center, inv_var),
+        np.zeros(5),
+    )
+
+
+def test_tiny_scale_r2_components_match_overall_r2():
+    X, y = _regression_data(n_samples=30, n_features=6, seed=8)
+    m_std = OPLS(n_components=1, n_orthogonal=1, scale="standard").fit(X, y * 1e-10)
+    assert_allclose(m_std.r2y_components_[0], m_std.r2y_, rtol=1e-10)
+
+    m_none = OPLS(n_components=1, n_orthogonal=1, scale="none").fit(X * 1e-10, y)
+    assert_allclose(m_none.r2x_components_[0], m_none.r2x_, rtol=1e-10)
+    assert_allclose(m_none.r2x_ortho_components_[0], m_none.r2x_ortho_, rtol=1e-10)
+
+
+def test_opls_and_oplsda_scale_none_preserve_precision_under_large_offset():
+    """Avoid +mean/-mean precision destruction on scale='none' with n_orthogonal>0."""
+    rng = np.random.default_rng(7)
+    offset = float(2**50)
+    half = rng.integers(-5, 6, size=(16, 5)).astype(np.float64)
+    X_int = np.vstack([half, -half])
+    X_sh = offset + X_int
+    X_q_int = rng.integers(-5, 6, size=(10, 5)).astype(np.float64)
+    X_q_sh = offset + X_q_int
+    y = 2.0 * X_int[:, 0] - 1.5 * X_int[:, 1] + 0.3 * rng.normal(size=32)
+
+    m_ref = OPLS(n_components=1, n_orthogonal=2, scale="center").fit(X_int, y)
+    m_non = OPLS(n_components=1, n_orthogonal=2, scale="none").fit(X_sh, y)
+    assert_allclose(
+        m_non.predict(X_q_sh), m_ref.predict(X_q_int), rtol=1e-12, atol=1e-12
+    )
+    assert_allclose(
+        m_non.transform(X_q_sh), m_ref.transform(X_q_int), rtol=1e-12, atol=1e-12
+    )
+    assert_allclose(
+        m_non.q_residuals(X_q_sh), m_ref.q_residuals(X_q_int), rtol=1e-12, atol=1e-12
+    )
+    assert_allclose(
+        m_non.pls_.predict(m_non.filter_transform(X_q_sh)).ravel(),
+        m_non.predict(X_q_sh),
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+    y_cls = np.where(y > 0.0, 1, 0)
+    c_ref = OPLSDA(n_components=1, n_orthogonal=2, scale="center").fit(X_int, y_cls)
+    c_non = OPLSDA(n_components=1, n_orthogonal=2, scale="none").fit(X_sh, y_cls)
+    assert_allclose(
+        c_non.decision_function(X_q_sh),
+        c_ref.decision_function(X_q_int),
+        rtol=1e-12,
+        atol=1e-12,
+    )
