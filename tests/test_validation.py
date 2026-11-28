@@ -310,3 +310,46 @@ def test_empirical_p_value_excludes_nan_permutations():
     assert _empirical_p_value(0.5, perm) == pytest.approx(0.5)
     # All-NaN null draws must return NaN, not 1 / (N + 1).
     assert np.isnan(_empirical_p_value(0.5, np.full(10, np.nan)))
+
+
+def test_permutation_test_rejects_shuffle_split_cv():
+    from typing import Any, cast
+
+    from sklearn.model_selection import ShuffleSplit
+
+    X, y = _regression_data(seed=22)
+    with pytest.raises(ValueError, match="partition cross-validator"):
+        permutation_test(
+            OPLS(n_orthogonal=0),
+            X,
+            y,
+            n_permutations=2,
+            cv=cast(Any, ShuffleSplit(n_splits=3, random_state=0)),
+        )
+
+
+def test_permutation_test_rejects_o2pls():
+    from sklearn.model_selection import GridSearchCV
+
+    from scikit_opls import O2PLS
+
+    X, y = _regression_data(seed=23)
+    with pytest.raises(TypeError, match="does not support O2PLS"):
+        permutation_test(O2PLS(n_components=1), X, y, n_permutations=2)
+
+    gs = GridSearchCV(O2PLS(n_components=1), {"n_x_orthogonal": [0, 1]}, cv=3)
+    with pytest.raises(TypeError, match="does not support O2PLS"):
+        permutation_test(gs, X, y, n_permutations=2)
+
+
+@pytest.mark.parametrize("bad_error_score", [np.inf, -np.inf])
+def test_permutation_test_rejects_infinite_error_score(bad_error_score):
+    X, y = _regression_data(seed=24)
+    with pytest.raises(ValueError, match="error_score"):
+        permutation_test(
+            OPLS(n_orthogonal=0),
+            X,
+            y,
+            n_permutations=2,
+            error_score=bad_error_score,
+        )

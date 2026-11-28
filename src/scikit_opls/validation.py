@@ -21,13 +21,14 @@ from sklearn.model_selection import (
 from sklearn.utils import check_random_state
 from sklearn.utils.validation import check_consistent_length, column_or_1d
 
+from scikit_opls._o2pls import O2PLS
 from scikit_opls._utils import (
     _check_array_float64,
     _has_nonzero_variation,
     _validate_int,
 )
 
-_CVType = int | BaseCrossValidator | BaseShuffleSplit | Iterable[Any] | None
+_CVType = int | BaseCrossValidator | Iterable[Any] | None
 _RandomStateType = int | np.random.RandomState | np.random.Generator | None
 
 
@@ -51,7 +52,13 @@ def _validate_error_score(error_score: float | str) -> float | str:
             )
         return error_score
     if isinstance(error_score, Real):
-        return float(error_score)
+        val = float(error_score)
+        if np.isinf(val):
+            raise ValueError(
+                "error_score must be 'raise', a finite numeric value, or np.nan, "
+                f"got {error_score!r}."
+            )
+        return val
     raise TypeError(
         "error_score must be 'raise' or a numeric value (including np.nan), "
         f"got {type(error_score).__name__}."
@@ -135,6 +142,11 @@ class PermutationResult:
 
 
 def _fitted_r2y(fitted: BaseEstimator) -> float:
+    if isinstance(fitted, O2PLS):
+        raise TypeError(
+            "permutation_test does not support O2PLS: for univariate y, "
+            "O2PLS.r2y_ is identically 1.0 (self-projection of Y, not predictive R2Y)."
+        )
     if hasattr(fitted, "r2y_"):
         return float(getattr(fitted, "r2y_"))
 
@@ -180,6 +192,13 @@ def _resolve_cv(
     if resolved is None:
         estimator_cv = getattr(estimator, "cv", None)
         resolved = estimator_cv if estimator_cv is not None else min(5, len(y))
+
+    if isinstance(resolved, BaseShuffleSplit):
+        raise ValueError(
+            "permutation_test requires a partition cross-validator (such as KFold "
+            "or LeaveOneOut); shuffle-split generators are not supported by "
+            "cross_val_predict."
+        )
 
     # Materialize one-shot split iterables so observed and permuted passes reuse
     # the same splits instead of consuming the iterator once.
@@ -236,8 +255,9 @@ def permutation_test(
     """Assess significance of an OPLS regression model by permuting ``y``.
 
     This function is intended for OPLS regression models only; classifiers such
-    as [`OPLSDA`][scikit_opls.OPLSDA] are not supported. The estimator must
-    expose ``r2y_`` (or ``best_estimator_.r2y_``) after fitting.
+    as [`OPLSDA`][scikit_opls.OPLSDA] and two-block [`O2PLS`][scikit_opls.O2PLS]
+    models (whose univariate ``r2y_`` is identically 1.0) are not supported. The
+    estimator must expose ``r2y_`` (or ``best_estimator_.r2y_``) after fitting.
 
     Parameters
     ----------
@@ -250,9 +270,10 @@ def permutation_test(
     n_permutations : int, default=20
         Number of label permutations.
     cv : int, cross-validation generator, iterable or None, default=None
-        Determines the cross-validation splitting strategy. ``None`` uses the
-        estimator's ``cv`` parameter if present, or defaults to
-        ``min(5, n_samples)``.
+        Determines the partition cross-validation splitting strategy (e.g.
+        ``KFold`` or ``LeaveOneOut``; non-partition splitters such as
+        ``ShuffleSplit`` are rejected). ``None`` uses the estimator's ``cv``
+        parameter if present, or defaults to ``min(5, n_samples)``.
     random_state : int, RandomState, Generator or None, default=None
         Determines random number generation for label permutation. Accepts
         integers, legacy ``np.random.RandomState``, and modern
@@ -262,12 +283,13 @@ def permutation_test(
         [`Parallel`][joblib.Parallel]. ``None`` means 1; ``-1`` uses all processors.
         Permutations are drawn up front from the seeded RNG, so results are
         reproducible regardless of ``n_jobs``.
-    error_score : 'raise' or numeric, default=np.nan
+    error_score : 'raise', finite numeric, or np.nan, default=np.nan
         Value assigned to ``permuted_r2y`` / ``permuted_q2`` if a permuted fit
         or CV fold raises a ``ValueError`` (for example, when a permuted binary
-        response becomes constant inside a CV training fold). When ``np.nan``,
-        failed null draws are excluded from the empirical p-value calculation;
-        when ``'raise'``, the ``ValueError`` is re-raised immediately.
+        response becomes constant inside a CV training fold). Infinite values
+        are rejected. When ``np.nan``, failed null draws are excluded from the
+        empirical p-value calculation; when ``'raise'``, the ``ValueError`` is
+        re-raised immediately.
 
     Returns
     -------
@@ -277,9 +299,11 @@ def permutation_test(
     Notes
     -----
     ``random_state`` controls only the label permutations. If ``cv`` is a randomised
-    splitter (e.g. ``ShuffleSplit`` without its own ``random_state``), repeated calls
-    can differ even with a fixed ``random_state`` here — set ``random_state`` on the
-    splitter itself for full reproducibility.
+    partition splitter (e.g. ``KFold(shuffle=True)`` without its own ``random_state``),
+    repeated calls can differ even with a fixed ``random_state`` here — set
+    ``random_state`` on the splitter itself for full reproducibility. Non-partition
+    splitters such as ``ShuffleSplit`` are not supported because out-of-fold Q2 uses
+    ``cross_val_predict``.
 
     When ``estimator`` is a ``GridSearchCV`` with ``cv=None``, its inner CV still
     defaults to 5-fold; for ``n_samples < 5`` set the ``GridSearchCV`` ``cv``
@@ -305,6 +329,11 @@ def permutation_test(
         raise TypeError(
             "permutation_test is for regression models; "
             "classifiers like OPLSDA are not supported."
+        )
+    if isinstance(estimator, O2PLS):
+        raise TypeError(
+            "permutation_test does not support O2PLS: for univariate y, "
+            "O2PLS.r2y_ is identically 1.0 (self-projection of Y, not predictive R2Y)."
         )
     n_permutations = _validate_int("n_permutations", n_permutations, minimum=1)
     validated_error_score = _validate_error_score(error_score)
