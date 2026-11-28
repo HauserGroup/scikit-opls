@@ -28,14 +28,7 @@ repos:
       # Run the formatter.
       - id: ruff-format
         types_or: [python, pyi, jupyter]
-  # -  repo: https://github.com/lorenzwalthert/precommit
-  #    rev: v0.4.3.9021
-  #    hooks:
-  #     - id: lintr
-  #       args: [--warn_only]
-  #       verbose: true
-  #     - id: style-files
-  #       args: [--scope=tokens, --strict=true, --reindention=specify_reindention('#'), --indent_by=4, --start_comments_with_one_space=true]
+
   - repo: https://github.com/codespell-project/codespell
     rev: v2.4.1
     hooks:
@@ -43,19 +36,12 @@ repos:
         args: [--skip, "*.bib,*.tex,*.ipynb", --ignore-words-list, "nd,ser,ba,fpr"]
         exclude: '\.(tsv|csv|json|txt|lock)$'
 
-  - repo: https://github.com/asottile/pyupgrade
-    rev: v3.21.2
-    hooks:
-      - id: pyupgrade
-        args: [--py312-plus]
-
-
   - repo: https://github.com/executablebooks/mdformat
     rev: 1.0.0
     hooks:
       - id: mdformat
         # Exclude MkDocs/Zensical syntax (admonitions, mkdocstrings ::: blocks,
         # snippet includes) and YAML-frontmatter files.
-        exclude: ^(docs/(changelog|quickstart|api/.*)\.md|\.github/ISSUE_TEMPLATE/.*\.md|\.agents/.*\.md)$
+        exclude: ^(docs/(changelog|index|quickstart|api/.*)\.md|\.github/ISSUE_TEMPLATE/.*\.md|\.agents/.*\.md)$
         additional_dependencies:
           - mdformat-gfm
