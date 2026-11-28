@@ -1,6 +1,5 @@
 # Enforce LF line endings for all text files
 * text=auto eol=lf
 
-# Force python/jupyter settings
+# Force python settings
 *.py text diff=python
-*.ipynb filter=ipynb

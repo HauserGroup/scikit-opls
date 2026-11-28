@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 [project]
 name = "scikit-opls"
 dynamic = ["version"]
-description = "Orthogonal PLS (OPLS / OPLS-DA) with a scikit-learn interface"
+description = "Orthogonal PLS (OPLS / OPLS-DA / O2PLS) with a scikit-learn interface"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
