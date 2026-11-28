@@ -18,7 +18,8 @@ from numpy.typing import ArrayLike, NDArray
 from scipy import sparse
 from sklearn.base import BaseEstimator
 from sklearn.pipeline import Pipeline
-from sklearn.utils.validation import check_is_fitted
+from sklearn.utils.multiclass import type_of_target
+from sklearn.utils.validation import check_is_fitted, column_or_1d
 
 from scikit_opls._opls import OPLS
 from scikit_opls._opls_da import OPLSDA
@@ -100,18 +101,22 @@ def _unwrap_estimator_and_data(
     if not isinstance(base, OPLS):
         raise TypeError("estimator.opls_ must be a fitted OPLS instance.")
     check_is_fitted(base)
-    if sparse.issparse(X_checked):
-        raise TypeError(
-            "Input to OPLS plotting is sparse, but plotting requires a dense "
-            "matrix. If it came from a Pipeline, add a densifying transformer "
-            "before the final OPLS step."
-        )
     if X_checked.shape[0] < ensure_min_samples:
         raise ValueError(
             f"Found array with {X_checked.shape[0]} sample(s), while a minimum "
             f"of {ensure_min_samples} is required."
         )
     return base, X_checked
+
+
+def _is_continuous_target(y: NDArray) -> bool:
+    """Return True when ``y`` represents a continuous numeric variable."""
+    if not np.issubdtype(y.dtype, np.floating):
+        return False
+    finite = y[np.isfinite(y)]
+    if finite.size == 0:
+        return True
+    return type_of_target(finite) == "continuous"
 
 
 class OPLSScoresDisplay:
@@ -128,7 +133,18 @@ class OPLSScoresDisplay:
     t_orthogonal : ndarray of shape (n_samples,)
         Selected orthogonal score per sample (zeros when the model has none).
     y : ndarray of shape (n_samples,) or None, default=None
-        Optional labels used to colour the points.
+        Optional target values or class labels used to colour the points.
+        Discrete labels are plotted per class with a legend; continuous numeric
+        targets are coloured with a colorbar.
+    predictive_component : int, default=0
+        Zero-based index of the plotted predictive component (used for axis
+        labelling).
+    orthogonal_component : int, default=0
+        Zero-based index of the plotted orthogonal component (used for axis
+        labelling).
+    has_orthogonal : bool, default=True
+        Whether the fitted model has any orthogonal component. When ``False``
+        the orthogonal axis is a constant-zero placeholder and labelled as such.
 
     Attributes
     ----------
@@ -141,9 +157,6 @@ class OPLSScoresDisplay:
     scatter_ : matplotlib PathCollection or list of PathCollection
         The scatter plot artist(s) (set by
         [`plot`][scikit_opls.plotting.OPLSScoresDisplay.plot]).
-    has_orthogonal : bool
-        Whether the fitted model has any orthogonal component. When ``False`` the
-        orthogonal axis is a constant-zero placeholder and labelled as such.
     """
 
     ax_: matplotlib.axes.Axes
@@ -192,7 +205,9 @@ class OPLSScoresDisplay:
         X : array-like of shape (n_samples, n_features)
             Samples to project.
         y : array-like of shape (n_samples,), default=None
-            Optional labels used to colour the points.
+            Optional target values or class labels used to colour the points.
+            Continuous floating-point targets use a continuous colormap and
+            colorbar; discrete labels use a per-class legend.
         predictive_component : int, default=0
             The index of the predictive PLS component to plot.
         orthogonal_component : int, default=0
@@ -216,7 +231,7 @@ class OPLSScoresDisplay:
             y_arr = None
         else:
             # Labels are only used for colouring, not for recomputing scores.
-            y_arr = np.asarray(y).ravel()
+            y_arr = np.asarray(column_or_1d(y, warn=False))
             if y_arr.shape[0] != X_trans.shape[0]:
                 raise ValueError("y must have the same length as X.")
 
@@ -274,6 +289,9 @@ class OPLSScoresDisplay:
             _, ax = plt.subplots()
         if self.y is None:
             self.scatter_ = ax.scatter(self.t_predictive, self.t_orthogonal)
+        elif _is_continuous_target(self.y):
+            self.scatter_ = ax.scatter(self.t_predictive, self.t_orthogonal, c=self.y)
+            ax.figure.colorbar(self.scatter_, ax=ax)
         else:
             self.scatter_ = []
             for label in np.unique(self.y):
@@ -311,6 +329,9 @@ class SPlotDisplay:
         Covariance of each feature with the selected predictive score.
     correlation : ndarray of shape (n_features,)
         Correlation of each feature with the selected predictive score.
+    component : int, default=0
+        Zero-based index of the plotted predictive component (used for axis
+        labelling).
 
     Attributes
     ----------

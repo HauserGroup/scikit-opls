@@ -498,3 +498,39 @@ def test_splot_display_tiny_physical_scale_succeeds():
     assert np.all(np.isfinite(disp.correlation))
     assert np.all((disp.correlation >= -1.0) & (disp.correlation <= 1.0))
     plt.close("all")
+
+
+def test_scores_display_continuous_y_uses_single_colorbar_scatter():
+    from matplotlib.collections import PathCollection
+
+    X, y = _regression_data(seed=19)
+    model = OPLS(n_components=1, n_orthogonal=1).fit(X, y)
+
+    disp = OPLSScoresDisplay.from_estimator(model, X, y)
+    assert isinstance(disp.scatter_, PathCollection)
+    assert disp.ax_.get_legend() is None
+    assert len(disp.figure_.axes) == 2  # main axes + colorbar
+
+    # NaN in continuous y should still render cleanly without legend noise.
+    y_with_nan = y.copy()
+    y_with_nan[0] = np.nan
+    disp_nan = OPLSScoresDisplay.from_estimator(model, X, y_with_nan)
+    assert isinstance(disp_nan.scatter_, PathCollection)
+
+    # All-NaN float array also takes the continuous path without crashing.
+    disp_all_nan = OPLSScoresDisplay.from_estimator(model, X, np.full_like(y, np.nan))
+    assert isinstance(disp_all_nan.scatter_, PathCollection)
+
+    # Binary float labels (0.0 / 1.0) stay discrete with a legend.
+    y_bin_float = np.where(y > 0.0, 1.0, 0.0)
+    disp_bin = OPLSScoresDisplay.from_estimator(model, X, y_bin_float)
+    assert isinstance(disp_bin.scatter_, list)
+    assert disp_bin.ax_.get_legend() is not None
+    plt.close("all")
+
+
+def test_scores_display_rejects_multi_column_2d_y():
+    X, y = _regression_data(seed=20, n_samples=20)
+    model = OPLS(n_components=1, n_orthogonal=1).fit(X, y)
+    with pytest.raises(ValueError, match="1d array"):
+        OPLSScoresDisplay.from_estimator(model, X, np.ones((10, 2)))
