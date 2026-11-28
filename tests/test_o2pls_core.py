@@ -421,3 +421,15 @@ def test_orthogonal_extraction_and_multivariate_predictive_weight_signs_canonica
     comp_flipped = _extract_one_orthogonal_component(X, -(X @ W_init), -W_init)
     assert comp_flipped is not None
     assert_allclose(comp.weight, comp_flipped.weight, atol=1e-12)
+
+
+def test_o2pls_fit_wide_n_components_gt_n_samples_stays_on_qr_path():
+    """n_components > n_samples on wide blocks fails rank check via thin-QR SVD."""
+    rng = np.random.default_rng(11)
+    X = rng.normal(size=(4, 25))
+    Y = rng.normal(size=(4, 20))
+    X -= X.mean(axis=0)
+    Y -= Y.mean(axis=0)
+
+    with pytest.raises(ValueError, match="exceeds the effective rank"):
+        o2pls_fit(X, Y, n_components=5, n_x_orthogonal=0, n_y_orthogonal=0)

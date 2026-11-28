@@ -168,6 +168,8 @@ def test_o2pls_rejects_sparse_input():
         model.transform(sparse.csr_matrix(X))
     with pytest.raises(TypeError, match="Sparse data"):
         model.predict_x(sparse.csr_matrix(Y))
+    with pytest.raises(TypeError, match="Sparse data"):
+        O2PLS(n_components=2).fit(X, sparse.csr_matrix(Y))
 
 
 def test_o2pls_predict_x_one_sample_multivariate():
@@ -354,3 +356,37 @@ def test_o2pls_feature_names_out():
     )
     model = O2PLS(n_components=2).fit(X_multi, Y_multi)
     assert list(model.get_feature_names_out()) == ["o2pls_joint0", "o2pls_joint1"]
+
+
+def test_o2pls_scale_none_transform_preserves_precision_under_large_offset():
+    """O2PLS(scale='none') transform/transform_y avoid +mean/-mean precision loss."""
+    rng = np.random.default_rng(7)
+    offset = float(2**47)
+    x_half = rng.integers(-5, 6, size=(16, 5)).astype(np.float64)
+    X_int = np.vstack([x_half, -x_half])
+    y_half = rng.integers(-5, 6, size=(16, 4)).astype(np.float64)
+    Y_int = np.vstack([y_half, -y_half])
+    Y_int[:, 0] += 2.0 * X_int[:, 0]
+
+    X_q_int = rng.integers(-5, 6, size=(10, 5)).astype(np.float64)
+    Y_q_int = rng.integers(-5, 6, size=(10, 4)).astype(np.float64)
+
+    ref = O2PLS(n_components=2, n_x_orthogonal=1, n_y_orthogonal=1, scale="center").fit(
+        X_int, Y_int
+    )
+    shifted = O2PLS(
+        n_components=2, n_x_orthogonal=1, n_y_orthogonal=1, scale="none"
+    ).fit(offset + X_int, offset + Y_int)
+
+    assert_allclose(
+        shifted.transform(offset + X_q_int),
+        ref.transform(X_q_int),
+        rtol=1e-12,
+        atol=1e-12,
+    )
+    assert_allclose(
+        shifted.transform_y(offset + Y_q_int),
+        ref.transform_y(Y_q_int),
+        rtol=1e-12,
+        atol=1e-12,
+    )

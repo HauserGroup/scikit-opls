@@ -405,7 +405,12 @@ def o2pls_fit(
     # Paper step 1: the preliminary joint subspace has exactly n_components
     # columns, while ``s_initial_full`` exposes all singular values of the
     # original cross-covariance so rank is judged before orthogonal filtering.
-    W_init, C_init, s_initial_full = _cross_cov_svd_x_to_y(X0, Y0, n_components)
+    # Cap k at n_samples so wide requests with n_components > n_samples still
+    # use the thin-QR dual path instead of materializing dense X.T @ Y before
+    # failing the rank check below (rank(X.T @ Y) <= n_samples).
+    W_init, C_init, s_initial_full = _cross_cov_svd_x_to_y(
+        X0, Y0, min(n_components, n_samples)
+    )
     rank = _effective_rank(s_initial_full, tol)
     if rank < n_components:
         raise ValueError(

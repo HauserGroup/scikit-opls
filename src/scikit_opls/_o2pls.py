@@ -12,6 +12,7 @@ from numbers import Integral
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from scipy import sparse
 from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin
 from sklearn.utils._param_validation import Interval, StrOptions
 from sklearn.utils.validation import (
@@ -84,22 +85,32 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
         Regression matrix mapping joint Y scores to joint X scores
         (used by [`predict_x`][scikit_opls.O2PLS.predict_x]).
     coef_filtered_ : ndarray of shape (n_features_in_, n_targets_)
-        Coefficient matrix mapping scaled, X-orthogonally-filtered X to scaled
-        predicted Y. This orientation is intentionally ``(n_features, n_targets)``
-        and no raw-space ``coef_`` alias is exposed in v1.
+        Coefficient matrix mapping centered, scaled, X-orthogonally-filtered X
+        to centered, scaled predicted Y. For ``scale="none"``, the internal
+        training means are subtracted before applying ``coef_filtered_`` and
+        restored by [`predict`][scikit_opls.O2PLS.predict]. This orientation is
+        intentionally ``(n_features, n_targets)`` and no raw-space ``coef_``
+        alias is exposed in v1.
     x_filtered_, y_filtered_ : ndarray
         Preprocessed training blocks after orthogonal filtering, shapes
-        ``(n_samples, n_features)`` and ``(n_samples, n_targets_)``. Note:
-        together with the residual blocks these training-set diagnostics make
-        the fitted (and pickled) estimator scale with the training data size.
+        ``(n_samples, n_features)`` and ``(n_samples, n_targets_)``. For
+        ``scale="none"`` these retain the original input means (matching
+        ``filter_transform_x`` / ``filter_transform_y``), whereas scores and
+        residuals are centered around the training means. Note: together with
+        the residual blocks these training-set diagnostics make the fitted (and
+        pickled) estimator scale with the training data size.
     x_residuals_, y_residuals_ : ndarray
         Training residual blocks after removing joint and orthogonal structure,
         same shapes as ``x_filtered_``/``y_filtered_``.
     x_mean_, x_std_, y_mean_, y_std_ : ndarray
         Centering/scaling vectors for each block.
     r2x_, r2y_, r2x_ortho_, r2y_ortho_ : float
-        Training-set diagnostic sum-of-squares ratios on preprocessed blocks.
-        These are not guaranteed additive variance partitions.
+        Training-set diagnostic sum-of-squares ratios on centered preprocessed
+        blocks. These are not guaranteed additive variance partitions. Note:
+        when ``n_components_ == n_targets_`` and ``n_y_orthogonal_ == 0``
+        (including all univariate ``y``), ``y_joint_weights_`` spans the full
+        Y block so ``r2y_ == 1.0`` and ``y_residuals_ == 0.0`` by construction;
+        use ``score(X, y)`` for predictive R2.
     singular_values_initial_, singular_values_final_ : ndarray
         Singular values of the X'Y covariance block before and after orthogonal
         filtering.
@@ -247,6 +258,9 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
         _reject_bool_param("n_y_orthogonal", self.n_y_orthogonal)
         self._validate_params()
 
+        if sparse.issparse(y):
+            raise TypeError("Sparse data was passed for y, but dense data is required.")
+
         # Preserve whether the user supplied 1D or 2D Y so predict() can mirror the
         # fitted output convention after all internal work has used a 2D block.
         self._y_ndim = np.asarray(y).ndim
@@ -367,9 +381,9 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
         """
         check_is_fitted(self)
         # Only X-specific structure is filtered when predicting Y from X; the Y-side
-        # orthogonal model is used by predict_x() and transform_y().
-        X_filtered = self.filter_transform_x(X)
-        X_in = X_filtered - self._x_input_mean if self.scale == "none" else X_filtered
+        # orthogonal model is used by predict_x() and transform_y(). Keep the filtered
+        # block centered so scale="none" never suffers +mean/-mean precision loss.
+        X_in = self._filter_x(X, restore_mean=False)[0]
         y_scaled = X_in @ self.coef_filtered_
         if self.scale == "none":
             y_scaled = y_scaled + self._y_input_mean
@@ -390,8 +404,7 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
             Predicted X values reconstructed from the joint Y structure.
         """
         check_is_fitted(self)
-        Y_filtered = self.filter_transform_y(Y)
-        Y_in = Y_filtered - self._y_input_mean if self.scale == "none" else Y_filtered
+        Y_in = self._filter_y(Y, restore_mean=False)[0]
         # Project filtered Y into joint score space, map to X scores, then rebuild X.
         U = Y_in @ self.y_joint_weights_
         T_pred = U @ self.b_u_
@@ -414,8 +427,7 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
             Joint X scores on the filtered blocks.
         """
         check_is_fitted(self)
-        X_filtered = self.filter_transform_x(X)
-        X_in = X_filtered - self._x_input_mean if self.scale == "none" else X_filtered
+        X_in = self._filter_x(X, restore_mean=False)[0]
         return X_in @ self.x_joint_weights_
 
     def transform_y(self, Y: ArrayLike) -> NDArray[np.float64]:
@@ -432,8 +444,7 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
             Joint Y scores on the filtered blocks.
         """
         check_is_fitted(self)
-        Y_filtered = self.filter_transform_y(Y)
-        Y_in = Y_filtered - self._y_input_mean if self.scale == "none" else Y_filtered
+        Y_in = self._filter_y(Y, restore_mean=False)[0]
         return Y_in @ self.y_joint_weights_
 
     def transform_pair(
@@ -471,7 +482,7 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
             Orthogonal X scores.
         """
         check_is_fitted(self)
-        return self._filter_x(X)[1]
+        return self._filter_x(X, restore_mean=False)[1]
 
     def transform_orthogonal_y(self, Y: ArrayLike) -> NDArray[np.float64]:
         """Return sequential Y-specific orthogonal scores.
@@ -487,7 +498,7 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
             Orthogonal Y scores.
         """
         check_is_fitted(self)
-        return self._filter_y(Y)[1]
+        return self._filter_y(Y, restore_mean=False)[1]
 
     def filter_transform_x(self, X: ArrayLike) -> NDArray[np.float64]:
         """Return preprocessed X after the fitted X-orthogonal filter.
@@ -597,7 +608,7 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
         return Y2
 
     def _filter_x(
-        self, X: ArrayLike
+        self, X: ArrayLike, *, restore_mean: bool = True
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Scale and replay the fitted X-orthogonal filter."""
         X_valid = _validate_x(self, X, copy=False, reset=False)
@@ -608,12 +619,12 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
         X_filt, t_ortho = _replay_orthogonal_filter(
             X_in, self.x_orthogonal_weights_, self.x_orthogonal_loadings_
         )
-        if self.scale == "none":
+        if restore_mean and self.scale == "none":
             X_filt = X_filt + self._x_input_mean
         return X_filt, t_ortho
 
     def _filter_y(
-        self, Y: ArrayLike
+        self, Y: ArrayLike, *, restore_mean: bool = True
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Scale and replay the fitted Y-orthogonal filter."""
         Y_valid = self._validate_y_block(Y)
@@ -624,7 +635,7 @@ class O2PLS(RegressorMixin, TransformerMixin, BaseEstimator):
         Y_filt, u_ortho = _replay_orthogonal_filter(
             Y_in, self.y_orthogonal_weights_, self.y_orthogonal_loadings_
         )
-        if self.scale == "none":
+        if restore_mean and self.scale == "none":
             Y_filt = Y_filt + self._y_input_mean
         return Y_filt, u_ortho
 
