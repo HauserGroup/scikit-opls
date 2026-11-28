@@ -12,6 +12,27 @@ and default-value changes will be documented here.
 
 ## Unreleased
 
+### Fixed
+
+- `OPLSScoresDisplay.plot` now renders continuous floating-point `y` values with
+  a continuous colormap and colorbar instead of creating one discrete legend
+  entry per unique value, and validates `y` via `column_or_1d`.
+- `validation.permutation_test` now rejects `O2PLS` estimators (whose univariate
+  `r2y_` is identically `1.0`), rejects non-partition `BaseShuffleSplit`
+  cross-validators incompatible with `cross_val_predict`, and rejects infinite
+  `error_score` values.
+- `compute_scaling` now pins exact constant columns to `X[0]` to avoid 1-ULP
+  mean drift on non-dyadic values (such as `1e14 + 0.1`).
+- `_inspection` explained-variance helpers now return zeros explicitly when
+  total sum of squares is zero, and `_weighted_vip` uses `float64.tiny` as its
+  zero-norm guard to preserve scale invariance on tiny-scale signals.
+- `O2PLS` now caps the initial cross-covariance SVD component count at
+  `n_samples`, keeping wide requests with `n_components > n_samples` on the
+  thin-QR dual path before the rank check.
+- Removed the broken `css/custom.css` reference in `zensical.toml`, fixed the
+  ORCID badge in `README.md`, and completed `OPLSScoresDisplay` / `SPlotDisplay`
+  constructor parameter docstrings.
+
 ## 0.2.0 — 2026-11-12
 
 ### Added
@@ -72,7 +93,7 @@ and default-value changes will be documented here.
   raw-coefficient composition with `O(k_ortho * p)` sequential rank-one
   projections.
 - Added thin-QR dual cross-covariance SVD in `O2PLS` when
-  `n_samples < max(n_features, n_targets)`, reducing wide-omics complexity from
+  `n_samples < min(n_features, n_targets)`, reducing wide-omics complexity from
   `O(p * q * min(p, q))` to `O(N^2 * (p + q) + N^3)` and deduplicating the
   initial joint SVD pass.
 - Computed explained-variance ratios in `_inspection` and `_o2pls_core` via
