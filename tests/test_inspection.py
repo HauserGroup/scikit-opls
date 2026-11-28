@@ -297,3 +297,35 @@ def test_orthogonal_vip_component_counts_must_match():
 def test_orthogonal_vip_loadings_shape_must_match_weights():
     with pytest.raises(ValueError, match=r"must have shape \(4, 2\)"):
         orthogonal_vip(np.ones((4, 2)), np.ones((8, 2)), np.ones((5, 2)))
+
+
+def test_component_variance_helpers_handle_zero_and_tiny_scales():
+    X, scores, loadings = _xtp(n_samples=20, n_features=5, n_components=2, seed=3)
+    y = np.arange(20.0)
+
+    # Zero-variance inputs return zero arrays rather than dividing by an eps floor.
+    assert_allclose(
+        component_explained_x_variance(np.zeros_like(X), scores, loadings),
+        np.zeros(2),
+    )
+    assert_allclose(
+        component_r2y_from_scores(np.full(20, 5.0), scores, np.ones((1, 2))),
+        np.zeros(2),
+    )
+
+    # Tiny-scale inputs stay scale-invariant (no _EPS denominator clamp).
+    ref_x = component_explained_x_variance(X, scores, loadings)
+    tiny_x = component_explained_x_variance(X * 1e-10, scores * 1e-10, loadings)
+    assert_allclose(tiny_x, ref_x, rtol=1e-12)
+
+    q = np.array([[0.5, -0.3]])
+    ref_y = component_r2y_from_scores(y, scores, q)
+    tiny_y = component_r2y_from_scores(y * 1e-10, scores, q * 1e-10)
+    assert_allclose(tiny_y, ref_y, rtol=1e-12)
+
+
+def test_weighted_vip_normalizes_tiny_scale_weights():
+    weights = np.array([[1.0, 0.0], [0.0, 2.0], [3.0, 1.0]]) * 1e-17
+    ss = np.array([2.0, 1.0])
+    vip = _weighted_vip(weights, ss)
+    assert_allclose(np.sum(vip**2), weights.shape[0], rtol=1e-12)

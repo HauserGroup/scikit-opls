@@ -12,12 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 _EPS = np.finfo(np.float64).eps
-
-
-def _safe_total_ss(X: NDArray[np.float64]) -> float:
-    """Total sum of squares with a nonzero guard."""
-    total = float(np.sum(np.asarray(X, dtype=np.float64) ** 2))
-    return max(total, _EPS)
+_TINY = float(np.finfo(np.float64).tiny)
 
 
 def _validate_x_scores_loadings(
@@ -52,7 +47,9 @@ def component_explained_x_variance(
 ) -> NDArray[np.float64]:
     """Per-component ``SS(t_i @ p_i.T) / SS(X)`` for fitted arrays."""
     X, scores, loadings = _validate_x_scores_loadings(X, scores, loadings)
-    total = _safe_total_ss(X)
+    total = float(np.sum(X**2))
+    if total <= 0.0:
+        return np.zeros(scores.shape[1], dtype=np.float64)
     return (np.sum(scores**2, axis=0) * np.sum(loadings**2, axis=0)) / total
 
 
@@ -91,7 +88,10 @@ def component_r2y_from_scores(
         raise ValueError("scores must contain only finite values.")
     if not np.all(np.isfinite(Q)):
         raise ValueError("y_loadings must contain only finite values.")
-    total = _safe_total_ss(y_arr - y_arr.mean(axis=0, keepdims=True))
+    y_centered = y_arr - y_arr.mean(axis=0, keepdims=True)
+    total = float(np.sum(y_centered**2))
+    if total <= 0.0:
+        return np.zeros(T.shape[1], dtype=np.float64)
     return (np.sum(T**2, axis=0) * np.sum(Q**2, axis=0)) / total
 
 
@@ -143,7 +143,7 @@ def _weighted_vip(
     # Normalize each component's weights before squaring so VIP is driven by the
     # component importance weights, not arbitrary scaling of the weight columns.
     norms = np.linalg.norm(weights, axis=0, keepdims=True)
-    unit = weights / np.where(norms < _EPS, 1.0, norms)
+    unit = weights / np.where(norms <= _TINY, 1.0, norms)
     contributions = (unit**2) @ ss
     return np.sqrt(n_features * contributions / total)
 
