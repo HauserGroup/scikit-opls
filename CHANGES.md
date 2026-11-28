@@ -12,26 +12,54 @@ and default-value changes will be documented here.
 
 ## Unreleased
 
+## 0.2.1 — 2026-11-28
+
 ### Fixed
 
+- `OPLS(scale="none")` and `OPLSDA(scale="none")` no longer add and
+  immediately re-subtract fitted training means when `n_orthogonal_ > 0`,
+  `q_residuals` cancels mean offsets before subtraction, and 1D
+  `score_distance` replaces its fixed `eps` floor with a scale-relative guard
+  and Hermitian `pinv` for large-offset and tiny-scale precision.
+- `O2PLS` keeps filtered blocks centered internally during `predict`,
+  `predict_x`, `transform`, and `transform_y` to avoid `+mean`/`-mean`
+  precision loss under `scale="none"`, raises `TypeError` on sparse `y` in
+  `fit`, and caps the initial cross-covariance SVD component count at
+  `n_samples` so wide over-ranked requests stay on the thin-QR dual path before
+  the rank check.
 - `OPLSScoresDisplay.plot` now renders continuous floating-point `y` values with
-  a continuous colormap and colorbar instead of creating one discrete legend
-  entry per unique value, and validates `y` via `column_or_1d`.
+  a single scatter and colorbar instead of one discrete legend entry per unique
+  value, and validates `y` via `column_or_1d` to reject multi-column 2D arrays.
 - `validation.permutation_test` now rejects `O2PLS` estimators (whose univariate
-  `r2y_` is identically `1.0`), rejects non-partition `BaseShuffleSplit`
-  cross-validators incompatible with `cross_val_predict`, and rejects infinite
-  `error_score` values.
-- `compute_scaling` now pins exact constant columns to `X[0]` to avoid 1-ULP
-  mean drift on non-dyadic values (such as `1e14 + 0.1`).
-- `_inspection` explained-variance helpers now return zeros explicitly when
-  total sum of squares is zero, and `_weighted_vip` uses `float64.tiny` as its
-  zero-norm guard to preserve scale invariance on tiny-scale signals.
-- `O2PLS` now caps the initial cross-covariance SVD component count at
-  `n_samples`, keeping wide requests with `n_components > n_samples` on the
-  thin-QR dual path before the rank check.
-- Removed the broken `css/custom.css` reference in `zensical.toml`, fixed the
-  ORCID badge in `README.md`, and completed `OPLSScoresDisplay` / `SPlotDisplay`
-  constructor parameter docstrings.
+  `r2y_` is identically `1.0`), removes `BaseShuffleSplit` from `_CVType` and
+  rejects non-partition shuffle-split cross-validators incompatible with
+  `cross_val_predict`, and rejects infinite `error_score` values.
+- `compute_scaling` now snaps the column mean to `X[0]` for bit-identical
+  constant columns, eliminating 1-ULP mean drift on large non-dyadic constants
+  (such as `1e14 + 0.1`) under `center`, `pareto`, and `standard` scaling.
+- `_inspection` explained-variance helpers (`component_explained_x_variance`,
+  `component_r2y_from_scores`) now guard zero total sum of squares directly
+  instead of clamping to `float64` `eps`, and `_weighted_vip` uses
+  `float64.tiny` as its zero-norm guard to preserve scale invariance on
+  tiny-scale signals.
+- Fixed `feature_names_in_` static type annotations on `OPLS` and `OPLSDA` to
+  `NDArray[np.object_]` and removed unreachable guards.
+
+### Documentation & CI
+
+- Removed the broken `css/custom.css` reference in `zensical.toml`, converted
+  the `docs/index.md` tip box to a native admonition, fixed the ORCID badge in
+  `README.md`, included `O2PLS` in package/site descriptions, completed
+  `OPLSScoresDisplay` / `SPlotDisplay` constructor parameter docstrings, added
+  `year` to the `docs/citing.md` BibTeX entry, and completed `CITATION.cff`
+  method references and keywords.
+- Split Ruff lint/format checks into a dedicated CI job, enabled `--strict` on
+  `zensical build` in CI and Pages deployment workflows, added a `pages`
+  concurrency group to `.github/workflows/docs.yml`, verified `CITATION.cff`
+  and `docs/citing.md` versions against release tags in
+  `.github/workflows/release.yml`, and cleaned up `.pre-commit-config.yaml`
+  (file mode `644`, dropped redundant hooks), `.gitignore`, `.gitattributes`,
+  `CONTRIBUTING.md`, and `RELEASING.md`.
 
 ## 0.2.0 — 2026-11-12
 
