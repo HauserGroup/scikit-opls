@@ -1,0 +1,4 @@
+/* Swap the header/drawer logo to the dark-scheme mark (its point is light). */
+[data-md-color-scheme="slate"] .md-logo img {
+  content: url("../assets/logo/mark-dark.svg");
+}

@@ -11,6 +11,7 @@ edit_uri = "edit/main/docs/"
 watch = ["src/scikit_opls", "CHANGES.md"]
 
 extra_javascript = ["https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"]
+extra_css = ["css/logo.css"]
 
 nav = [
     { "Home" = "index.md" },
@@ -32,6 +33,8 @@ nav = [
 # to restore the previous Material for MkDocs look exactly.
 # ----------------------------------------------------------------------------
 [project.theme]
+logo = "assets/logo/mark.svg"
+favicon = "assets/logo/favicon.png"
 features = [
     "navigation.tabs",
     "navigation.sections",

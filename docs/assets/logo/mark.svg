@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <title>scikit-opls</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M80 384 L432 384 C458.51 384 480 405.49 480 432 L480 432 C480 458.51 458.51 480 432 480 L80 480 C53.49 480 32 458.51 32 432 L32 432 C32 405.49 53.49 384 80 384 Z" fill="#2a5bd7"/>
+    <path d="M80 32 L80 32 C106.51 32 128 53.49 128 80 L128 432 C128 458.51 106.51 480 80 480 L80 480 C53.49 480 32 458.51 32 432 L32 80 C32 53.49 53.49 32 80 32 Z" fill="#ee5a5f"/>
+    <circle cx="336" cy="208" r="80" fill="#1b2433"/>
+  </g>
+</svg>

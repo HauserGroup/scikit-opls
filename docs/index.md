@@ -1,4 +1,7 @@
-# scikit-opls
+<h1>
+  <img alt="scikit-opls" src="assets/logo/logo.svg#only-light" width="360">
+  <img alt="scikit-opls" src="assets/logo/logo-dark.svg#only-dark" width="360">
+</h1>
 
 Orthogonal Projections to Latent Structures (OPLS / OPLS-DA / O2PLS) with a
 scikit-learn interface.
