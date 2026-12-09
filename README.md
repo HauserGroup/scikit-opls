@@ -1,4 +1,9 @@
-# scikit-opls
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/HauserGroup/scikit-opls/main/docs/assets/logo/logo-dark.svg">
+    <img alt="scikit-opls" src="https://raw.githubusercontent.com/HauserGroup/scikit-opls/main/docs/assets/logo/logo.svg" width="360">
+  </picture>
+</h1>
 
 [![PyPI](https://img.shields.io/pypi/v/scikit-opls.svg)](https://pypi.org/project/scikit-opls/)
 [![Python versions](https://img.shields.io/pypi/pyversions/scikit-opls.svg)](https://pypi.org/project/scikit-opls/)
